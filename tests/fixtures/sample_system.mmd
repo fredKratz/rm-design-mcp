@@ -1,0 +1,5 @@
+flowchart TD
+    client[Web Client] --> api(API Gateway)
+    api -->|enqueue job| worker[Worker]
+    api --> db[(Postgres)]
+    worker -->|write result| db
