@@ -18,38 +18,66 @@ It writes to the tablet's own files in a format reMarkable does not document. Sy
 
 ## Setup
 
-You need [uv](https://docs.astral.sh/uv/), Graphviz and Cairo:
+### 1. Install
+
+You need [uv](https://docs.astral.sh/uv/), Graphviz and Cairo. On a Mac:
 
 ```bash
-brew install uv graphviz cairo          # Debian/Ubuntu: apt install graphviz libcairo2
+brew install uv graphviz cairo
 ```
 
-Then clone this repo, and in its folder run:
+On Debian or Ubuntu, install uv from its site, then:
 
 ```bash
-uv sync
+sudo apt install graphviz libcairo2
 ```
 
-### Connect the tablet
-
-Plug it in over USB, wake it and unlock it. The Paper Pro, Paper Pro Move and Paper Pure need [developer mode](https://developer.remarkable.com/documentation/developer-mode) for SSH, and **turning that on factory-resets the tablet**, so sync first.
-
-The SSH password is on the tablet under Settings > Help > Copyrights and licenses. To use a key instead:
+Get the code:
 
 ```bash
-ssh-keygen -t rsa -b 4096 -f ~/.ssh/remarkable_rsa
+git clone https://github.com/fredKratz/rm-design-mcp.git
 ```
+
+```bash
+cd rm-design-mcp && uv sync
+```
+
+### 2. Allow SSH on the tablet
+
+| Tablet | What to do |
+| --- | --- |
+| reMarkable 1 and 2 | Nothing; SSH is already on |
+| Paper Pro, Paper Pro Move, Paper Pure | Turn on [developer mode](https://developer.remarkable.com/documentation/developer-mode) |
+
+> [!WARNING]
+> Turning on developer mode **factory-resets the tablet**. Sync everything to your account first.
+
+On the Paper Pro, developer mode is under Settings > General > Paper Tablet > Software > Advanced. Menus vary by model and firmware.
+
+### 3. Connect with a key
+
+Plug the tablet in over USB, wake it and unlock it. Its address over the cable is always `10.11.99.1`.
+
+Create a key with no passphrase, so the server can use it unattended:
+
+```bash
+ssh-keygen -t rsa -b 4096 -N "" -f ~/.ssh/remarkable_rsa
+```
+
+Copy it to the tablet. The password it asks for is on the tablet under Settings > Help > Copyrights and licenses:
 
 ```bash
 ssh-copy-id -i ~/.ssh/remarkable_rsa.pub root@10.11.99.1
 ```
 
-### Register with an agent
+Anyone with that key file who can reach the tablet has full access to it, so keep it private.
 
-**Claude Code** (quote the path if it contains spaces):
+### 4. Register with your agent
+
+**Claude Code.** Use the full path to your clone, and keep the quotes if it contains spaces:
 
 ```bash
-claude mcp add rm-design -e RM_SSH_KEY_PATH=~/.ssh/remarkable_rsa -- uv --directory "/path/to/this/folder" run rm-design-mcp
+claude mcp add rm-design --scope user -e RM_SSH_KEY_PATH=~/.ssh/remarkable_rsa -- uv --directory "/path/to/rm-design-mcp" run rm-design-mcp
 ```
 
 **Codex**, in `~/.codex/config.toml`:
@@ -57,7 +85,7 @@ claude mcp add rm-design -e RM_SSH_KEY_PATH=~/.ssh/remarkable_rsa -- uv --direct
 ```toml
 [mcp_servers.rm-design]
 command = "uv"
-args = ["--directory", "/path/to/this/folder", "run", "rm-design-mcp"]
+args = ["--directory", "/path/to/rm-design-mcp", "run", "rm-design-mcp"]
 env = { RM_SSH_KEY_PATH = "~/.ssh/remarkable_rsa" }
 ```
 
@@ -68,12 +96,64 @@ env = { RM_SSH_KEY_PATH = "~/.ssh/remarkable_rsa" }
   "mcpServers": {
     "rm-design": {
       "command": "uv",
-      "args": ["--directory", "/path/to/this/folder", "run", "rm-design-mcp"],
+      "args": ["--directory", "/path/to/rm-design-mcp", "run", "rm-design-mcp"],
       "env": { "RM_SSH_KEY_PATH": "~/.ssh/remarkable_rsa" }
     }
   }
 }
 ```
+
+### 5. Check it works
+
+Start a new agent session and ask:
+
+> List the notebooks on my reMarkable.
+
+If you see your notebooks, you are ready.
+
+## Using it
+
+You talk to your agent in plain words, and it calls the tools. Start the agent in the repo whose design you want to work on.
+
+**1. Make a notebook.** On the tablet, create a blank notebook, for example "My System", then go back to the home screen.
+
+**2. Send a diagram.** It needs a Mermaid flowchart, in a file or written by the agent:
+
+> Draw the architecture diagram from docs/system.md on page 1 of my "My System" notebook.
+
+No diagram yet? Ask for one:
+
+> Read this repo, sketch its architecture as a Mermaid flowchart in docs/system.md, and put it on my reMarkable.
+
+**3. Mark it up.** Open the notebook and use the pen as usual:
+
+- Circle a box and write a question next to it.
+- Lasso a box, with its text, and drag it somewhere else. Its arrows stay put, because they are separate strokes.
+- Erase what should go, and draw what is missing.
+
+Go back to the home screen when you are done, so the tablet saves the page.
+
+**4. Have it read your edits.**
+
+> I've marked up page 1. What did I change?
+
+Check that it understood you, then:
+
+> Update docs/system.md to match.
+
+**5. Ask for a critique.** Notes go in gray on their own layer, which you can hide or delete on the tablet:
+
+> Review this design and write your concerns on the page, next to the parts they are about.
+
+**6. Keep going on a new page**, so your handwriting stays where it is:
+
+> Draw the updated diagram on a new page.
+
+### Tips
+
+- **Prefer `flowchart TD`.** Pages are portrait, so left-to-right diagrams shrink a lot.
+- **Keep it to about 15 boxes a page.** Beyond that the text gets small, and the tool warns you.
+- **Keep the page closed while the agent writes to it.** The tablet may save its open copy over the new one.
 
 ## Tools
 
@@ -95,6 +175,18 @@ Things to know:
 ### State in your repo
 
 `.rm-sync/` in the target repo holds `config.json` (which notebook), `layout_<page>.json` (what was last pushed), previews and backups. Commit it or ignore it as you prefer.
+
+## Troubleshooting
+
+| What you see | What to do |
+| --- | --- |
+| `Connection reset by peer` | SSH is off. Turn on developer mode (see step 2 for the reset warning) |
+| `Could not reach the tablet` | Check the cable, then wake and unlock the tablet |
+| `refused the login` | Repeat step 3, or check `RM_SSH_KEY_PATH` |
+| `host key ... changed` | Normal after a reset or some updates. Run `ssh-keygen -R 10.11.99.1` |
+| The page still looks old | Go to the home screen and reopen the notebook |
+| `has handwriting or edits` | The tool is protecting your ink. Use a new page, or tell the agent to overwrite; the old page is backed up in `.rm-sync/backups/` |
+| `Graphviz 'dot' was not found` | Install Graphviz (step 1) |
 
 ## Configuration
 
